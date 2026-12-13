@@ -1,0 +1,8 @@
+{
+  "name": "BOT",
+  "description": "BOT is a modern, fast, responsive AI chat assistant designed for clear thinking, programming, writing, and everyday problem solving.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
