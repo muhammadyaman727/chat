@@ -6,6 +6,7 @@ const STORAGE_KEYS = {
   PROFILE: 'bot_profile_v1',
   ACTIVE_CHAT_ID: 'bot_active_chat_v1',
   AUTH_SESSION: 'bot_auth_session_v1',
+  AUTH_OWNER_UID: 'bot_auth_owner_uid_v1',
 } as const;
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -33,6 +34,8 @@ export interface PersistenceRepository {
   saveActiveChatId(id: string | null): void;
   loadSessionActive(): boolean;
   saveSessionActive(active: boolean): void;
+  loadOwnerUid(): string | null;
+  saveOwnerUid(uid: string | null): void;
   clearAllData(): void;
   getStorageSummary(): { conversationsCount: number; messagesCount: number; approxKb: number };
 }
@@ -130,6 +133,20 @@ class LocalStoragePersistenceRepository implements PersistenceRepository {
   saveSessionActive(active: boolean): void {
     if (typeof window === 'undefined') return;
     localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, String(active));
+  }
+
+  loadOwnerUid(): string | null {
+    if (typeof window === 'undefined') return null;
+    return localStorage.getItem(STORAGE_KEYS.AUTH_OWNER_UID);
+  }
+
+  saveOwnerUid(uid: string | null): void {
+    if (typeof window === 'undefined') return;
+    if (!uid) {
+      localStorage.removeItem(STORAGE_KEYS.AUTH_OWNER_UID);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.AUTH_OWNER_UID, uid);
+    }
   }
 
   clearAllData(): void {

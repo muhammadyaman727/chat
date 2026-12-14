@@ -55,10 +55,10 @@ export function ChatInterface() {
   };
 
   return (
-    <div className="relative flex-1 flex flex-col min-w-0 h-full bg-gradient-to-b from-[#D7ECFF] via-[#E4F3FF] to-[#D7ECFF] dark:from-[#212121] dark:via-[#212121] dark:to-[#212121] transition-colors duration-300">
+    <div className="relative flex-1 flex flex-col min-w-0 h-full bg-gradient-to-b from-[#E1F1FF] via-[#ECF6FF] to-[#E1F1FF] dark:from-[#212121] dark:via-[#212121] dark:to-[#212121] transition-colors duration-300">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_74%_56%_at_50%_42%,rgba(255,255,255,0.78)_0%,rgba(255,255,255,0.38)_45%,rgba(255,255,255,0)_82%)] dark:hidden transition-opacity duration-300"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_74%_56%_at_50%_42%,rgba(255,255,255,0.62)_0%,rgba(255,255,255,0.28)_48%,rgba(255,255,255,0)_82%)] dark:hidden transition-opacity duration-300"
       />
       <ChatHeader />
 
@@ -70,17 +70,9 @@ export function ChatInterface() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.99 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 flex-1 min-h-0 flex flex-col"
+            className="relative z-10 flex-1 min-h-0 overflow-y-auto flex items-center justify-center px-4 sm:px-6 pt-8 pb-[16dvh]"
           >
-            <div className="flex-1 min-h-0 overflow-y-auto flex items-center justify-center px-4 sm:px-6 pt-8 pb-[16dvh]">
-              <WelcomeScreen />
-            </div>
-            <MessageInput
-              isStreaming={isStreaming}
-              isLocked={false}
-              onSend={(content, attachments, options) => void sendMessage(content, attachments, options)}
-              onStop={stopGenerating}
-            />
+            <WelcomeScreen />
           </motion.div>
         ) : (
           <motion.div
@@ -97,7 +89,7 @@ export function ChatInterface() {
                 onScroll={handleScroll}
                 className="flex-1 overflow-y-auto"
               >
-                <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+                <div className="max-w-3xl mx-auto px-4 sm:px-6 py-7 sm:py-9 space-y-7">
                   {activeChat.messages.map((msg, idx) => {
                     const isLastAssistant =
                       msg.role === 'assistant' && idx === activeChat.messages.length - 1;
@@ -129,24 +121,24 @@ export function ChatInterface() {
                     whileTap={{ scale: 0.92 }}
                     transition={{ type: 'spring', stiffness: 420, damping: 28 }}
                     aria-label="Scroll to bottom"
-                    className="absolute bottom-4 left-1/2 -translate-x-1/2 w-9 h-9 rounded-full border border-neutral-200/90 dark:border-neutral-700/90 bg-white/90 dark:bg-neutral-900/90 backdrop-blur-md text-neutral-900 dark:text-white flex items-center justify-center shadow-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                    className="absolute bottom-3 left-1/2 -translate-x-1/2 w-8 h-8 rounded-full border border-neutral-200/70 dark:border-neutral-700/70 bg-white/85 dark:bg-neutral-900/85 backdrop-blur-md text-neutral-700 dark:text-neutral-200 flex items-center justify-center shadow-sm hover:bg-white dark:hover:bg-neutral-800 transition-colors"
                   >
                     <ArrowDown className="w-4 h-4" />
                   </motion.button>
                 )}
               </AnimatePresence>
             </div>
-
-            <MessageInput
-              isStreaming={isStreaming}
-              isLocked={Boolean(activeChat.isLocked)}
-              onUnlock={() => toggleLockChat(activeChat.id)}
-              onSend={(content, attachments, options) => void sendMessage(content, attachments, options)}
-              onStop={stopGenerating}
-            />
           </motion.div>
         )}
       </AnimatePresence>
+
+      <MessageInput
+        isStreaming={isStreaming}
+        isLocked={!isEmptyChat && Boolean(activeChat.isLocked)}
+        onUnlock={activeChat ? () => toggleLockChat(activeChat.id) : undefined}
+        onSend={(content, attachments, options) => void sendMessage(content, attachments, options)}
+        onStop={stopGenerating}
+      />
     </div>
   );
 }

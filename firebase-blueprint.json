@@ -1,0 +1,290 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user profile and workspace preferences",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "User display name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address (private to owner)",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Profile avatar URL",
+          "minLength": 0,
+          "maxLength": 2048
+        },
+        "roleTitle": {
+          "type": "string",
+          "description": "Workspace label",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "username": {
+          "type": "string",
+          "description": "Lowercase alphanumeric username (5-30 chars)",
+          "minLength": 0,
+          "maxLength": 30,
+          "pattern": "^(|[a-z0-9]{5,30})$"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["local", "google", "email", "username"],
+          "maxLength": 20
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark", "system"],
+          "maxLength": 16
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "fontSize": {
+          "type": "string",
+          "enum": ["small", "medium", "large"],
+          "maxLength": 16
+        },
+        "customInstructions": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "responseStyle": {
+          "type": "string",
+          "enum": ["balanced", "concise", "detailed", "technical", "creative"],
+          "maxLength": 24
+        },
+        "defaultModel": {
+          "type": "string",
+          "enum": ["gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+          "maxLength": 64
+        },
+        "defaultReasoningDepth": {
+          "type": "string",
+          "enum": ["low", "balanced", "deep"],
+          "maxLength": 16
+        },
+        "saveHistory": {
+          "type": "boolean"
+        },
+        "soundNotifications": {
+          "type": "boolean"
+        },
+        "desktopNotifications": {
+          "type": "boolean"
+        },
+        "productUpdates": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "avatarUrl",
+        "roleTitle",
+        "provider",
+        "theme",
+        "language",
+        "fontSize",
+        "customInstructions",
+        "responseStyle",
+        "defaultModel",
+        "defaultReasoningDepth",
+        "saveHistory",
+        "soundNotifications",
+        "desktopNotifications",
+        "productUpdates",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConversationDoc": {
+      "title": "ConversationDoc",
+      "description": "User-owned chat conversation metadata",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "isArchived": {
+          "type": "boolean"
+        },
+        "isLocked": {
+          "type": "boolean"
+        },
+        "model": {
+          "type": "string",
+          "enum": ["gemini-4-hydrogen", "gemini-3.5-flash-lite"],
+          "maxLength": 64
+        },
+        "reasoningDepth": {
+          "type": "string",
+          "enum": ["low", "balanced", "deep"],
+          "maxLength": 16
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "isPinned",
+        "isArchived",
+        "isLocked",
+        "model",
+        "reasoningDepth",
+        "messageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MessageDoc": {
+      "title": "MessageDoc",
+      "description": "Individual chat message inside a user-owned conversation",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "maxLength": 16
+        },
+        "content": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40000
+        },
+        "model": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "isError": {
+          "type": "boolean"
+        },
+        "feedback": {
+          "type": "string",
+          "enum": ["up", "down", "none"],
+          "maxLength": 16
+        },
+        "attachmentNames": {
+          "type": "array"
+        },
+        "sources": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "conversationId",
+        "role",
+        "content",
+        "model",
+        "isError",
+        "feedback",
+        "attachmentNames",
+        "sources",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Private user account profile and workspace preferences"
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": {
+        "$ref": "#/entities/ConversationDoc"
+      },
+      "description": "User-owned conversation thread metadata"
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/MessageDoc"
+      },
+      "description": "Messages belonging to a user-owned conversation thread"
+    }
+  }
+}

@@ -1,0 +1,246 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Security Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'password'
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entity Validators
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'name', 'email', 'avatarUrl', 'roleTitle', 'provider',
+          'theme', 'language', 'fontSize', 'customInstructions', 'responseStyle',
+          'defaultModel', 'defaultReasoningDepth', 'saveHistory',
+          'soundNotifications', 'desktopNotifications', 'productUpdates',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'name', 'email', 'avatarUrl', 'roleTitle', 'provider',
+          'theme', 'language', 'fontSize', 'customInstructions', 'responseStyle',
+          'defaultModel', 'defaultReasoningDepth', 'saveHistory',
+          'soundNotifications', 'desktopNotifications', 'productUpdates',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid && data.uid.size() <= 128
+        && (!('username' in data) || (data.username is string && data.username.size() <= 30 && data.username.matches('^(|[a-z0-9]{5,30})$')))
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.email is string && data.email.size() <= 160
+        && data.avatarUrl is string && data.avatarUrl.size() <= 2048
+        && data.roleTitle is string && data.roleTitle.size() <= 80
+        && data.provider is string && data.provider in ['local', 'google', 'email', 'username']
+        && data.theme is string && data.theme in ['light', 'dark', 'system']
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 40
+        && data.fontSize is string && data.fontSize in ['small', 'medium', 'large']
+        && data.customInstructions is string && data.customInstructions.size() <= 2000
+        && data.responseStyle is string && data.responseStyle in ['balanced', 'concise', 'detailed', 'technical', 'creative']
+        && data.defaultModel is string && data.defaultModel in ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']
+        && data.defaultReasoningDepth is string && data.defaultReasoningDepth in ['low', 'balanced', 'deep']
+        && data.saveHistory is bool
+        && data.soundNotifications is bool
+        && data.desktopNotifications is bool
+        && data.productUpdates is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversationDoc(data, userId, conversationId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'isPinned', 'isArchived', 'isLocked',
+          'model', 'reasoningDepth', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'isPinned', 'isArchived', 'isLocked',
+          'model', 'reasoningDepth', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == conversationId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.isPinned is bool
+        && data.isArchived is bool
+        && data.isLocked is bool
+        && data.model is string && data.model in ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']
+        && data.reasoningDepth is string && data.reasoningDepth in ['low', 'balanced', 'deep']
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 50000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttachmentNames(listVal) {
+      return listVal is list
+        && listVal.size() <= 4
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 200));
+    }
+
+    function isValidSources(listVal) {
+      return listVal is list
+        && listVal.size() <= 10
+        && (
+          listVal.size() == 0 || (
+            listVal[0] is map
+            && listVal[0].keys().hasAll(['title', 'uri'])
+            && listVal[0].keys().hasOnly(['title', 'uri'])
+            && listVal[0].title is string && listVal[0].title.size() <= 200
+            && listVal[0].uri is string && listVal[0].uri.size() <= 512
+          )
+        );
+    }
+
+    function isValidMessageDoc(data, userId, conversationId, messageId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'conversationId', 'role', 'content',
+          'model', 'isError', 'feedback', 'attachmentNames', 'sources',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'conversationId', 'role', 'content',
+          'model', 'isError', 'feedback', 'attachmentNames', 'sources',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == messageId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.conversationId is string && data.conversationId == conversationId && isValidId(data.conversationId)
+        && data.role is string && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() <= 40000
+        && data.model is string && data.model.size() <= 64
+        && data.isError is bool
+        && data.feedback is string && data.feedback in ['up', 'down', 'none']
+        && isValidAttachmentNames(data.attachmentNames)
+        && isValidSources(data.sources)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Users Private Profile & Workspace Preferences
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'email', 'avatarUrl', 'roleTitle', 'provider',
+          'theme', 'language', 'fontSize', 'customInstructions', 'responseStyle',
+          'defaultModel', 'defaultReasoningDepth', 'saveHistory',
+          'soundNotifications', 'desktopNotifications', 'productUpdates',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // User-owned Conversations
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversationDoc(incoming(), userId, conversationId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(conversationId)
+          && isOwner(userId)
+          && isValidConversationDoc(incoming(), userId, conversationId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (existing().isLocked == true && incoming().diff(existing()).affectedKeys().hasOnly(['isLocked', 'updatedAt']))
+            || (existing().isLocked == false && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'isPinned', 'isArchived', 'isLocked', 'model', 'reasoningDepth', 'messageCount', 'updatedAt'
+            ]))
+          );
+
+        allow delete: if isValidId(userId)
+          && isValidId(conversationId)
+          && isOwner(userId)
+          && existing().isLocked == false;
+
+        // Messages inside a Conversation (Master Gate on parent conversation)
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId)
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+
+          allow list: if isValidId(userId) && isValidId(conversationId)
+            && isOwner(userId)
+            && existing().ownerId == request.auth.uid;
+
+          allow create: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId)
+            && isValidMessageDoc(incoming(), userId, conversationId, messageId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId))
+            && getAfter(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.ownerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.isLocked == false;
+
+          allow update: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId)
+            && isValidMessageDoc(incoming(), userId, conversationId, messageId)
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().conversationId == existing().conversationId
+            && incoming().role == existing().role
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'content', 'model', 'isError', 'feedback', 'sources', 'updatedAt'
+            ])
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.isLocked == false;
+
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId)
+            && isOwner(userId)
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId)).data.isLocked == false;
+        }
+      }
+    }
+  }
+}

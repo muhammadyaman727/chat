@@ -5,6 +5,7 @@ import {
   ChevronUp,
   HelpCircle,
   History,
+  Loader2,
   LogOut,
   Search,
   Settings,
@@ -20,6 +21,7 @@ import { exportConversationAsMarkdown } from '../../services/persistence';
 import { groupConversations } from '../../utils/dateGroups';
 import { BotLogo } from '../common/BotLogo';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { GoogleGlyph } from '../common/GoogleGlyph';
 import { ConversationItem } from './ConversationItem';
 
 function SidebarToggleIcon({
@@ -98,6 +100,9 @@ export function Sidebar() {
     sidebarOpen,
     mobileDrawerOpen,
     profile,
+    isAuthenticated,
+    authReady,
+    authLoading,
     setSidebarOpen,
     setMobileDrawerOpen,
     createNewChat,
@@ -111,6 +116,7 @@ export function Sidebar() {
     openModal,
     openShareModal,
     showToast,
+    signInWithGoogle,
     signOut,
   } = useBot();
 
@@ -119,7 +125,21 @@ export function Sidebar() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [toggleHovered, setToggleHovered] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  const handleContinueWithGoogle = async () => {
+    if (googleBusy || authLoading) return;
+    setGoogleBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to sign in with Google.');
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
 
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const historyListRef = useRef<HTMLDivElement | null>(null);
@@ -303,24 +323,40 @@ export function Sidebar() {
         </button>
       )}
       <div className="my-1 border-t border-neutral-100 dark:border-neutral-800" />
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          setProfileMenuOpen(false);
-          if (isMobile) setMobileDrawerOpen(false);
-          signOut();
-        }}
-        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-left"
-      >
-        <LogOut className="w-4 h-4" />
-        <span>Sign out</span>
-      </button>
+      {isAuthenticated ? (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setProfileMenuOpen(false);
+            if (isMobile) setMobileDrawerOpen(false);
+            setConfirmSignOut(true);
+          }}
+          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-left"
+        >
+          <LogOut className="w-4 h-4" />
+          <span>Sign out</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setProfileMenuOpen(false);
+            if (isMobile) setMobileDrawerOpen(false);
+            void handleContinueWithGoogle();
+          }}
+          className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-sm font-medium text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-left"
+        >
+          <GoogleGlyph className="w-4 h-4 shrink-0" />
+          <span>Continue with Google</span>
+        </button>
+      )}
     </motion.div>
   );
 
   const renderSidebarInner = (isMobile: boolean) => (
-    <div className="flex flex-col h-full bg-white dark:bg-[#171717] border-r border-neutral-200/90 dark:border-neutral-800/90 text-neutral-950 dark:text-white select-none">
+    <div className="flex flex-col h-full bg-white dark:bg-[#171717] border-r border-neutral-200/60 dark:border-neutral-800/70 text-neutral-950 dark:text-white select-none">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-2 px-3.5 h-14 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -383,10 +419,10 @@ export function Sidebar() {
           <button
             type="button"
             onClick={handleChatHistoryClick}
-            className={`w-full min-h-[38px] flex items-center justify-between px-3 py-2 rounded-xl text-sm transition-colors ${
+            className={`w-full min-h-[36px] flex items-center justify-between px-3 py-1.5 rounded-lg text-[13.5px] transition-colors ${
               showInlineFilter
-                ? 'bg-neutral-200/80 dark:bg-neutral-800 text-neutral-950 dark:text-white font-medium'
-                : 'text-neutral-800 dark:text-neutral-200 hover:bg-neutral-200/70 dark:hover:bg-neutral-800'
+                ? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-950 dark:text-white font-medium'
+                : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100/80 dark:hover:bg-neutral-800/60'
             }`}
           >
             <span className="flex items-center gap-2.5">
@@ -438,7 +474,7 @@ export function Sidebar() {
       {/* Scrollable Conversation Groups */}
       <div
         ref={historyListRef}
-        className="flex-1 overflow-y-auto px-2.5 py-2 space-y-4 border-t border-neutral-200 dark:border-neutral-800"
+        className="flex-1 overflow-y-auto px-2.5 py-2 space-y-4"
       >
         {grouped.length === 0 ? (
           <div className="px-3 py-8 text-center">
@@ -452,7 +488,7 @@ export function Sidebar() {
           grouped.map((group) => (
             <div key={group.label} className="space-y-0.5">
               <div className="flex items-center justify-between px-3 py-1">
-                <h3 className="text-[11px] font-semibold tracking-wide text-neutral-500 dark:text-neutral-400">
+                <h3 className="text-[11px] font-medium tracking-wide text-neutral-400 dark:text-neutral-500">
                   {group.label}
                 </h3>
                 {group.label === grouped[0].label && activeConversations.length > 1 && (
@@ -498,11 +534,33 @@ export function Sidebar() {
       {/* User Profile Section */}
       <div
         ref={profileMenuRef}
-        className="relative p-2.5 border-t border-neutral-200/80 dark:border-neutral-800/80 shrink-0 pb-[max(0.625rem,env(safe-area-inset-bottom))]"
+        className="relative p-2.5 border-t border-neutral-200/55 dark:border-neutral-800/60 shrink-0 pb-[max(0.625rem,env(safe-area-inset-bottom))] space-y-1.5"
       >
         <AnimatePresence>
           {profileMenuOpen && renderProfilePopover(isMobile, false)}
         </AnimatePresence>
+
+        {authReady && !isAuthenticated && (
+          <motion.button
+            type="button"
+            disabled={googleBusy || authLoading}
+            onClick={() => {
+              if (isMobile) setMobileDrawerOpen(false);
+              void handleContinueWithGoogle();
+            }}
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.985 }}
+            transition={{ type: 'spring', stiffness: 440, damping: 26 }}
+            className="w-full min-h-[42px] flex items-center justify-center gap-2.5 px-3.5 py-2 rounded-xl bg-white hover:bg-neutral-50 dark:bg-[#222222] dark:hover:bg-[#282828] border border-neutral-200/90 hover:border-sky-300/90 dark:border-neutral-700/80 dark:hover:border-sky-500/40 shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(14,165,233,0.12)] text-[13px] font-medium text-neutral-950 dark:text-white transition-all whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {googleBusy || authLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin text-sky-500 shrink-0" />
+            ) : (
+              <GoogleGlyph className="w-4 h-4 shrink-0" />
+            )}
+            <span>{googleBusy || authLoading ? 'Connecting...' : 'Continue with Google'}</span>
+          </motion.button>
+        )}
 
         <button
           type="button"
@@ -542,7 +600,7 @@ export function Sidebar() {
   );
 
   const renderCollapsedRail = () => (
-    <div className="flex flex-col items-center justify-between h-full w-full py-2.5 bg-white dark:bg-[#171717] border-r border-neutral-200/90 dark:border-neutral-800/90 text-neutral-950 dark:text-white select-none">
+    <div className="flex flex-col items-center justify-between h-full w-full py-2.5 bg-white dark:bg-[#171717] border-r border-neutral-200/60 dark:border-neutral-800/70 text-neutral-950 dark:text-white select-none">
       {/* Top Icons */}
       <div className="flex flex-col items-center gap-2">
         <div className="relative group">
@@ -584,7 +642,7 @@ export function Sidebar() {
           </span>
         </div>
 
-        <div className="w-7 h-px bg-neutral-200 dark:bg-neutral-800 my-0.5" />
+        <div className="w-6 h-px bg-neutral-200/60 dark:bg-neutral-800/60 my-0.5" />
 
         <div className="relative group">
           <motion.button
@@ -638,11 +696,34 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* Bottom Profile Avatar */}
-      <div ref={profileMenuRef} className="relative">
+      {/* Bottom Google Quick Action & Profile Avatar */}
+      <div ref={profileMenuRef} className="relative flex flex-col items-center gap-2">
         <AnimatePresence>
           {profileMenuOpen && renderProfilePopover(false, true)}
         </AnimatePresence>
+        {authReady && !isAuthenticated && (
+          <div className="relative group">
+            <motion.button
+              type="button"
+              disabled={googleBusy || authLoading}
+              onClick={() => void handleContinueWithGoogle()}
+              whileHover={{ scale: 1.06 }}
+              whileTap={{ scale: 0.93 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 26 }}
+              aria-label="Continue with Google"
+              className="w-10 h-10 rounded-xl inline-flex items-center justify-center bg-white dark:bg-[#222222] border border-neutral-200/90 dark:border-neutral-700/80 hover:border-sky-300 shadow-xs transition-colors disabled:opacity-60"
+            >
+              {googleBusy || authLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin text-sky-500" />
+              ) : (
+                <GoogleGlyph className="w-4 h-4" />
+              )}
+            </motion.button>
+            <span className="pointer-events-none opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-150 absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1 rounded-lg bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 text-xs font-medium whitespace-nowrap shadow-md z-40">
+              Continue with Google
+            </span>
+          </div>
+        )}
         <div className="relative group">
           <motion.button
             type="button"
@@ -759,6 +840,15 @@ export function Sidebar() {
         title="Clear all conversations?"
         description="This will permanently delete all active and archived conversations stored in your workspace. This action cannot be undone."
         confirmLabel="Delete all"
+      />
+
+      <ConfirmDialog
+        isOpen={confirmSignOut}
+        onClose={() => setConfirmSignOut(false)}
+        onConfirm={() => void signOut()}
+        title="Sign out of CHAT?"
+        description="You will be signed out of your account on this device. Your saved cloud conversations will remain safely stored and restore the next time you sign in."
+        confirmLabel="Sign out"
       />
     </>
   );

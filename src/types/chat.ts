@@ -91,6 +91,7 @@ export interface UserProfile {
   provider: AuthProvider;
   syncEnabled: boolean;
   createdAt: number;
+  lastSignInAt?: number;
 }
 
 export interface UserSettings {

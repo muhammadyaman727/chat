@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Archive, Camera, Database, HelpCircle, LogOut, Search, Settings, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
+import { Archive, Camera, Database, HelpCircle, Loader2, LogOut, Search, Settings, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import { useBot } from '../../context/BotContext';
 import { getUserInitials, processAvatarImage } from '../../services/auth';
 import { formatShortDate } from '../../utils/dateGroups';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { GoogleGlyph } from '../common/GoogleGlyph';
 import { Modal } from '../common/Modal';
 
 export function ProfileModal() {
@@ -11,8 +12,11 @@ export function ProfileModal() {
     activeModal,
     closeModal,
     profile,
+    isAuthenticated,
+    authLoading,
     updateProfile,
     openModal,
+    signInWithGoogle,
     signOut,
     deleteAccount,
     showToast,
@@ -22,6 +26,8 @@ export function ProfileModal() {
   const [email, setEmail] = useState(profile.email);
   const [roleTitle, setRoleTitle] = useState(profile.roleTitle);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -32,6 +38,7 @@ export function ProfileModal() {
       setName(profile.name);
       setEmail(profile.email);
       setRoleTitle(profile.roleTitle);
+      setConfirmSignOut(false);
       setUploadError(null);
     }
   }, [isOpen, profile]);
@@ -61,7 +68,7 @@ export function ProfileModal() {
     }
     updateProfile({
       name: name.trim(),
-      email: email.trim() || profile.email,
+      email: email.trim(),
       roleTitle: roleTitle.trim() || 'Personal Workspace',
     });
   };
@@ -148,7 +155,7 @@ export function ProfileModal() {
                   htmlFor="profile-name"
                   className="block text-xs font-semibold text-neutral-800 dark:text-neutral-200 mb-1.5"
                 >
-                  Username
+                  Display Name
                 </label>
                 <input
                   id="profile-name"
@@ -193,7 +200,9 @@ export function ProfileModal() {
 
             <div className="flex items-center justify-between gap-3 pt-1">
               <p className="text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
-                Member since {formatShortDate(profile.createdAt)} · Provider: {profile.provider}
+                Member since {formatShortDate(profile.createdAt)}
+                {profile.lastSignInAt ? ` · Last sign-in ${formatShortDate(profile.lastSignInAt)}` : ''}
+                {` · Provider: ${profile.provider}`}
               </p>
               <button
                 type="submit"
@@ -305,14 +314,38 @@ export function ProfileModal() {
 
           {/* Account Actions */}
           <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={signOut}
-              className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Sign out</span>
-            </button>
+            {isAuthenticated ? (
+              <button
+                type="button"
+                onClick={() => setConfirmSignOut(true)}
+                className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Sign out</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={googleBusy || authLoading}
+                onClick={() => {
+                  if (googleBusy || authLoading) return;
+                  setGoogleBusy(true);
+                  void signInWithGoogle()
+                    .catch((err) => {
+                      showToast(err instanceof Error ? err.message : 'Unable to sign in with Google.');
+                    })
+                    .finally(() => setGoogleBusy(false));
+                }}
+                className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:bg-neutral-50 dark:hover:bg-neutral-800 text-sm font-medium text-neutral-950 dark:text-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {googleBusy || authLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-sky-500" />
+                ) : (
+                  <GoogleGlyph className="w-4 h-4" />
+                )}
+                <span>{googleBusy || authLoading ? 'Connecting...' : 'Continue with Google'}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -327,11 +360,20 @@ export function ProfileModal() {
       </Modal>
 
       <ConfirmDialog
+        isOpen={confirmSignOut}
+        onClose={() => setConfirmSignOut(false)}
+        onConfirm={() => void signOut()}
+        title="Sign out of CHAT?"
+        description="You will be signed out of your account on this device. Your saved cloud conversations will remain safely stored and restore the next time you sign in."
+        confirmLabel="Sign out"
+      />
+
+      <ConfirmDialog
         isOpen={confirmDelete}
         onClose={() => setConfirmDelete(false)}
-        onConfirm={deleteAccount}
-        title="Delete account and local data?"
-        description="This will remove your profile, preferences, and all saved conversations from this browser and reset CHAT to a fresh workspace."
+        onConfirm={() => void deleteAccount()}
+        title="Delete account and saved data?"
+        description="This will remove your profile, preferences, and all saved conversations from Firebase and this browser, resetting CHAT to a fresh workspace."
         confirmLabel="Delete Account"
       />
     </>

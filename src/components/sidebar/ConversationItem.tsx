@@ -127,16 +127,16 @@ export function ConversationItem({
   return (
     <div
       ref={menuRef}
-      className={`group relative flex items-center rounded-xl transition-colors ${
+      className={`group relative flex items-center rounded-lg transition-colors ${
         isActive
-          ? 'bg-neutral-200/80 dark:bg-neutral-800 text-neutral-950 dark:text-white'
-          : 'text-neutral-800 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800/60'
+          ? 'bg-neutral-100 dark:bg-neutral-800/90 text-neutral-950 dark:text-white font-medium'
+          : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100/70 dark:hover:bg-neutral-800/50'
       }`}
     >
       <button
         type="button"
         onClick={onSelect}
-        className="flex-1 min-w-0 flex items-center gap-2 text-left px-3 py-2.5 min-h-[42px] text-sm font-medium focus-visible:outline-2 focus-visible:outline-sky-500 rounded-xl"
+        className="flex-1 min-w-0 flex items-center gap-2 text-left px-3 py-2 min-h-[38px] text-[13.5px] focus-visible:outline-2 focus-visible:outline-sky-500 rounded-lg"
       >
         {conversation.isPinned && (
           <Pin className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />

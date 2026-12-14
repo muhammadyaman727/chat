@@ -84,6 +84,7 @@ export function SettingsModal() {
     updateSettings,
     conversations,
     deleteAllChats,
+    isAuthenticated,
     openModal,
     showToast,
   } = useBot();
@@ -345,7 +346,11 @@ export function SettingsModal() {
               <div className="space-y-5">
                 <ToggleRow
                   label="Save Chat History"
-                  description="Automatically store conversations in local browser persistence so you can return to them anytime."
+                  description={
+                    isAuthenticated
+                      ? 'Automatically sync your conversations with Cloud Firestore and cache them locally.'
+                      : 'Automatically store conversations in local browser persistence so you can return to them anytime.'
+                  }
                   checked={settings.saveHistory}
                   onChange={(val) => updateSettings({ saveHistory: val })}
                 />
@@ -355,7 +360,7 @@ export function SettingsModal() {
                     Workspace Storage Summary
                   </p>
                   <p className="text-xs text-neutral-600 dark:text-neutral-400 tabular-nums">
-                    {storage.conversationsCount} conversations · {storage.messagesCount} messages · ~{storage.approxKb} KB stored locally
+                    {conversations.length} conversations · {conversations.reduce((acc, c) => acc + c.messages.length, 0)} messages · ~{storage.approxKb} KB cached {isAuthenticated ? '· Cloud synced' : '· Local mode'}
                   </p>
                 </div>
 

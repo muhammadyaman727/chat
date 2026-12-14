@@ -181,7 +181,7 @@ export const MessageItem = memo(function MessageItem({
             )}
 
             {message.content && (
-              <div className="rounded-[22px] bg-white/95 dark:bg-[#2F2F2F] border border-white/95 dark:border-neutral-700/70 shadow-[0_0_18px_rgba(255,255,255,0.7),0_2px_8px_rgba(14,165,233,0.1)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.03)] text-neutral-950 dark:text-white px-4 py-3 bot-prose whitespace-pre-wrap break-words">
+              <div className="rounded-2xl bg-white/85 dark:bg-[#2C2C2C] border border-white/80 dark:border-neutral-700/50 text-neutral-950 dark:text-white px-4 py-2.5 bot-prose whitespace-pre-wrap break-words">
                 {message.content}
               </div>
             )}
@@ -233,12 +233,12 @@ export const MessageItem = memo(function MessageItem({
       className="group flex items-start gap-3 sm:gap-4"
     >
       <div className="mt-0.5 shrink-0">
-        <BotLogo size={28} showWordmark={false} />
+        <BotLogo size={24} showWordmark={false} />
       </div>
 
-      <div className="flex-1 min-w-0 space-y-2">
-        <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-          <span className="font-display font-semibold text-neutral-950 dark:text-white">
+      <div className="flex-1 min-w-0 space-y-1.5">
+        <div className="flex items-center gap-1.5 text-[11px] text-neutral-400 dark:text-neutral-500">
+          <span className="font-display font-semibold text-neutral-800 dark:text-neutral-200">
             CHAT
           </span>
           <span aria-hidden="true">·</span>
@@ -368,7 +368,13 @@ export const MessageItem = memo(function MessageItem({
         )}
 
         {!isStreaming && !message.isError && message.content && (
-          <div className="flex items-center gap-1 pt-0.5">
+          <div
+            className={`flex items-center gap-1 pt-0.5 transition-opacity ${
+              isSpeaking || message.feedback
+                ? 'opacity-100'
+                : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100'
+            }`}
+          >
             <button
               type="button"
               onClick={handleCopy}

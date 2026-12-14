@@ -1,15 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUp,
   Check,
+  ChevronUp,
   FileAudio,
   FileCode2,
   FilePlus2,
   FileText,
   Film,
+  Gauge,
   Globe,
   Images,
+  Layers,
+  Loader2,
   Lock,
   Mic,
   MicOff,
@@ -26,6 +29,7 @@ import { useBot } from '../../context/BotContext';
 import { useSpeechInput } from '../../hooks/useSpeechInput';
 import type { Attachment, ChatMode, SendMessageOptions } from '../../types/chat';
 import { formatFileSize } from '../../utils/dateGroups';
+import { GoogleGlyph } from '../common/GoogleGlyph';
 
 interface MessageInputProps {
   isStreaming: boolean;
@@ -107,18 +111,27 @@ export function MessageInput({
     setSelectedModel,
     selectedReasoningDepth,
     setSelectedReasoningDepth,
+    sidebarOpen,
+    isAuthenticated,
+    authReady,
+    authLoading,
+    signInWithGoogle,
+    showToast,
   } = useBot();
 
   const [text, setText] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [creationMode, setCreationMode] = useState<ChatMode>('chat');
   const [webSearch, setWebSearch] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
+  const modeMenuContainerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -160,6 +173,26 @@ export function MessageInput({
   }, [menuOpen]);
 
   useEffect(() => {
+    if (!modeMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (modeMenuContainerRef.current && !modeMenuContainerRef.current.contains(e.target as Node)) {
+        setModeMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModeMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [modeMenuOpen]);
+
+  useEffect(() => {
     const onSlashFocus = (e: KeyboardEvent) => {
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
@@ -194,7 +227,7 @@ export function MessageInput({
               <button
                 type="button"
                 onClick={onUnlock}
-                className="min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-medium transition-colors shrink-0 whitespace-nowrap"
+                className="min-h-[40px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-medium shrink-0 whitespace-nowrap"
               >
                 <Unlock className="w-3.5 h-3.5" />
                 <span>Unlock Chat</span>
@@ -342,6 +375,65 @@ export function MessageInput({
     selectedModel === 'gemini-4-hydrogen' &&
     selectedReasoningDepth === 'deep';
 
+  type ResponseModeId = 'standard' | 'quick' | 'deep' | 'fast';
+
+  const activeResponseMode: ResponseModeId = isFastMode
+    ? 'fast'
+    : selectedReasoningDepth === 'low'
+    ? 'quick'
+    : selectedReasoningDepth === 'deep'
+    ? 'deep'
+    : 'standard';
+
+  const responseModes: Array<{
+    id: ResponseModeId;
+    label: string;
+    Icon: typeof Layers;
+  }> = [
+    {
+      id: 'standard',
+      label: 'Standard',
+      Icon: Layers,
+    },
+    {
+      id: 'quick',
+      label: 'Quick',
+      Icon: Gauge,
+    },
+    {
+      id: 'deep',
+      label: 'Deep',
+      Icon: Sparkles,
+    },
+    {
+      id: 'fast',
+      label: 'Fast',
+      Icon: Zap,
+    },
+  ];
+
+  const currentModeOption =
+    responseModes.find((m) => m.id === activeResponseMode) ?? responseModes[0];
+  const CurrentModeIcon = currentModeOption.Icon;
+
+  const selectResponseMode = (modeId: ResponseModeId) => {
+    setCreationMode('chat');
+    if (modeId === 'fast') {
+      setSelectedModel('gemini-3.5-flash-lite');
+    } else if (modeId === 'quick') {
+      setSelectedModel('gemini-4-hydrogen');
+      setSelectedReasoningDepth('low');
+    } else if (modeId === 'deep') {
+      setSelectedModel('gemini-4-hydrogen');
+      setSelectedReasoningDepth('deep');
+    } else {
+      setSelectedModel('gemini-4-hydrogen');
+      setSelectedReasoningDepth('balanced');
+    }
+    setModeMenuOpen(false);
+    textareaRef.current?.focus();
+  };
+
   const errorBanner = fileError || speechError;
 
   const placeholder = isDragging
@@ -361,7 +453,7 @@ export function MessageInput({
       className={
         centered
           ? 'relative z-10 w-full shrink-0'
-          : 'relative z-10 w-full px-3 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-transparent dark:bg-[#212121] shrink-0'
+          : 'relative z-10 w-full px-3 sm:px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-transparent dark:bg-[#212121] shrink-0'
       }
     >
       <div className="max-w-3xl mx-auto">
@@ -418,153 +510,118 @@ export function MessageInput({
               void processFiles(files);
             }
           }}
-          className="group/composer relative p-[2px] rounded-[28px] transition-transform duration-200"
+          className={`relative rounded-[26px] border ${
+            isDragging
+              ? 'border-sky-400 bg-sky-50 dark:border-sky-500 dark:bg-[#26323d]'
+              : 'border-neutral-200/90 dark:border-neutral-700/80 bg-white dark:bg-[#2A2A2A]'
+          }`}
         >
-          {/* Soft animated rainbow outer aura */}
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute -inset-[1px] rounded-[29px] rainbow-border-flow blur-[7px] transition-opacity duration-300 ${
-              isDragging
-                ? 'opacity-80'
-                : 'opacity-35 group-hover/composer:opacity-55 group-focus-within/composer:opacity-75'
-            }`}
-          />
-          {/* Crisp 2px animated rainbow border */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[28px] rainbow-border-flow"
-          />
-
-          <div
-            className={`relative z-10 rounded-[26px] transition-colors duration-200 ${
-              isDragging
-                ? 'bg-sky-50 dark:bg-[#26323d]'
-                : 'bg-white dark:bg-[#2F2F2F]'
-            }`}
-          >
           {/* Active Mode Indicator Strip */}
-          <AnimatePresence>
-            {(creationMode !== 'chat' || webSearch || isDeepThinking) && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                className="flex flex-wrap items-center gap-2 px-4 pt-3 overflow-hidden"
-              >
-                {creationMode === 'image' && (
-                  <button
-                    type="button"
-                    onClick={() => setCreationMode('chat')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-500 text-white text-xs font-medium hover:bg-sky-600 transition-colors"
-                  >
-                    <Wand2 className="w-3.5 h-3.5" />
-                    <span>Create image</span>
-                    <X className="w-3 h-3 opacity-80" />
-                  </button>
-                )}
+          {(creationMode !== 'chat' || webSearch || isDeepThinking) && (
+            <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
+              {creationMode === 'image' && (
+                <button
+                  type="button"
+                  onClick={() => setCreationMode('chat')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-500 text-white text-xs font-medium hover:bg-sky-600"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>Create image</span>
+                  <X className="w-3 h-3 opacity-80" />
+                </button>
+              )}
 
-                {creationMode === 'video' && (
-                  <button
-                    type="button"
-                    onClick={() => setCreationMode('chat')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-500 text-white text-xs font-medium hover:bg-sky-600 transition-colors"
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Create video</span>
-                    <X className="w-3 h-3 opacity-80" />
-                  </button>
-                )}
+              {creationMode === 'video' && (
+                <button
+                  type="button"
+                  onClick={() => setCreationMode('chat')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-500 text-white text-xs font-medium hover:bg-sky-600"
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  <span>Create video</span>
+                  <X className="w-3 h-3 opacity-80" />
+                </button>
+              )}
 
-                {webSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setWebSearch(false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-500 text-white text-xs font-medium hover:bg-sky-600 transition-colors"
-                  >
-                    <Globe className="w-3.5 h-3.5" />
-                    <span>Search</span>
-                    <X className="w-3 h-3 opacity-80" />
-                  </button>
-                )}
+              {webSearch && (
+                <button
+                  type="button"
+                  onClick={() => setWebSearch(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-500 text-white text-xs font-medium hover:bg-sky-600"
+                >
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Search</span>
+                  <X className="w-3 h-3 opacity-80" />
+                </button>
+              )}
 
-                {isDeepThinking && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedReasoningDepth('balanced')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-500 text-white text-xs font-medium hover:bg-sky-600 transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Deep thinking</span>
-                    <X className="w-3 h-3 opacity-80" />
-                  </button>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+              {isDeepThinking && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedReasoningDepth('balanced')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-sky-500 text-white text-xs font-medium hover:bg-sky-600"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Deep thinking</span>
+                  <X className="w-3 h-3 opacity-80" />
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Attachments Preview Bar */}
-          <AnimatePresence>
-            {attachments.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className="flex flex-wrap gap-2 px-4 pt-3.5"
-              >
-                {attachments.map((att) => {
-                  const ChipIcon =
-                    att.kind === 'video'
-                      ? Film
-                      : att.kind === 'audio'
-                      ? FileAudio
-                      : att.kind === 'code'
-                      ? FileCode2
-                      : FileText;
+          {attachments.length > 0 && (
+            <div className="flex flex-wrap gap-2 px-4 pt-3.5">
+              {attachments.map((att) => {
+                const ChipIcon =
+                  att.kind === 'video'
+                    ? Film
+                    : att.kind === 'audio'
+                    ? FileAudio
+                    : att.kind === 'code'
+                    ? FileCode2
+                    : FileText;
 
-                  return (
-                    <motion.div
-                      key={att.id}
-                      initial={{ opacity: 0, scale: 0.94 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.94 }}
-                      className="flex items-center gap-2 pl-2 pr-1.5 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 max-w-[230px]"
-                    >
-                      {att.kind === 'image' && att.previewUrl ? (
-                        <img
-                          src={att.previewUrl}
-                          alt={att.name}
-                          className="w-8 h-8 rounded-lg object-cover shrink-0"
-                        />
-                      ) : (
-                        <div className="w-8 h-8 rounded-lg bg-neutral-200/80 dark:bg-neutral-800 flex items-center justify-center shrink-0">
-                          <ChipIcon className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-neutral-900 dark:text-neutral-100 truncate">
-                          {att.name}
-                        </p>
-                        <p className="text-[10px] text-neutral-500 tabular-nums">
-                          {formatFileSize(att.size)}
-                        </p>
+                return (
+                  <div
+                    key={att.id}
+                    className="flex items-center gap-2 pl-2 pr-1.5 py-1.5 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 max-w-[230px]"
+                  >
+                    {att.kind === 'image' && att.previewUrl ? (
+                      <img
+                        src={att.previewUrl}
+                        alt={att.name}
+                        className="w-8 h-8 rounded-lg object-cover shrink-0"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-lg bg-neutral-200/80 dark:bg-neutral-800 flex items-center justify-center shrink-0">
+                        <ChipIcon className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => removeAttachment(att.id)}
-                        aria-label={`Remove ${att.name}`}
-                        className="p-1 rounded-full text-neutral-400 hover:text-neutral-950 dark:hover:text-white hover:bg-neutral-200/70 dark:hover:bg-neutral-800 transition-colors"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </motion.div>
-                  );
-                })}
-              </motion.div>
-            )}
-          </AnimatePresence>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-neutral-900 dark:text-neutral-100 truncate">
+                        {att.name}
+                      </p>
+                      <p className="text-[10px] text-neutral-500 tabular-nums">
+                        {formatFileSize(att.size)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachment(att.id)}
+                      aria-label={`Remove ${att.name}`}
+                      className="p-1 rounded-full text-neutral-400 hover:text-neutral-950 dark:hover:text-white hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Textarea */}
-          <div className="px-4 pt-3.5 pb-1.5">
+          <div className="px-4 pt-3 pb-1">
             <textarea
               ref={textareaRef}
               value={text}
@@ -584,268 +641,307 @@ export function MessageInput({
           </div>
 
           {/* Bottom Action Bar */}
-          <div className="flex items-center justify-between gap-2 px-3 pb-3">
+          <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
             {/* Left Toolbar: "+" Menu */}
-            <div ref={menuContainerRef} className="relative flex items-center gap-1.5">
-              <AnimatePresence>
-                {menuOpen && (
-                  <motion.div
-                    role="menu"
-                    aria-label="Attachment and mode options"
-                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute bottom-full left-0 mb-2.5 w-56 p-1.5 rounded-2xl bg-white dark:bg-[#2A2A2A] border border-neutral-200 dark:border-neutral-700 shadow-xl z-40 space-y-0.5 origin-bottom-left"
-                  >
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        fileInputRef.current?.click();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left transition-colors"
-                    >
-                      <FilePlus2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                      <span>Add file</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        mediaInputRef.current?.click();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left transition-colors"
-                    >
-                      <Images className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                      <span>Add media</span>
-                    </button>
-
-                    <div className="my-1 border-t border-neutral-100 dark:border-neutral-800" />
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setCreationMode((prev) => (prev === 'image' ? 'chat' : 'image'));
-                        setWebSearch(false);
-                        setMenuOpen(false);
-                        textareaRef.current?.focus();
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Wand2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span>Create image</span>
-                      </span>
-                      {creationMode === 'image' && (
-                        <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setCreationMode((prev) => (prev === 'video' ? 'chat' : 'video'));
-                        setWebSearch(false);
-                        setMenuOpen(false);
-                        textareaRef.current?.focus();
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Video className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span>Create video</span>
-                      </span>
-                      {creationMode === 'video' && (
-                        <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setWebSearch((prev) => !prev);
-                        setCreationMode('chat');
-                        setMenuOpen(false);
-                        textareaRef.current?.focus();
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Globe className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span>Search</span>
-                      </span>
-                      {webSearch && (
-                        <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setCreationMode('chat');
-                        if (isDeepThinking) {
-                          setSelectedReasoningDepth('balanced');
-                        } else {
-                          setSelectedModel('gemini-4-hydrogen');
-                          setSelectedReasoningDepth('deep');
-                        }
-                        setMenuOpen(false);
-                        textareaRef.current?.focus();
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Sparkles className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span>Deep thinking</span>
-                      </span>
-                      {isDeepThinking && (
-                        <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                      )}
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <motion.button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                whileHover={{ scale: 1.08 }}
-                whileTap={{ scale: 0.9 }}
-                transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                aria-label="Add attachments or tools"
-                aria-expanded={menuOpen}
-                title="Add attachments"
-                className={`relative w-9 h-9 inline-flex items-center justify-center rounded-full border transition-all duration-200 ${
-                  menuOpen
-                    ? 'border-sky-500 bg-sky-500 text-white shadow-[0_0_16px_rgba(14,165,233,0.45)]'
-                    : 'border-sky-300/80 dark:border-sky-500/40 bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 hover:border-sky-500 hover:bg-sky-500 hover:text-white dark:hover:border-sky-400 dark:hover:bg-sky-500 dark:hover:text-white hover:shadow-[0_0_14px_rgba(14,165,233,0.4)]'
-                }`}
-              >
-                <motion.span
-                  aria-hidden="true"
-                  animate={
-                    menuOpen
-                      ? { scale: 1.25, opacity: 0 }
-                      : { scale: [1, 1.22, 1], opacity: [0.45, 0, 0.45] }
-                  }
-                  transition={
-                    menuOpen
-                      ? { duration: 0.2 }
-                      : { duration: 2.4, repeat: Infinity, ease: 'easeInOut' }
-                  }
-                  className="pointer-events-none absolute inset-0 rounded-full border border-sky-400/60 dark:border-sky-400/50"
-                />
-                <motion.span
-                  animate={{ rotate: menuOpen ? 45 : 0 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-                  className="inline-flex items-center justify-center"
+            <div ref={menuContainerRef} className="relative flex items-center gap-1">
+              {menuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Attachment and mode options"
+                  className="absolute bottom-full left-0 mb-2.5 w-56 p-1.5 rounded-2xl bg-white dark:bg-[#2A2A2A] border border-neutral-200 dark:border-neutral-700 shadow-xl z-40 space-y-0.5"
                 >
-                  <Plus className="w-[18px] h-[18px]" />
-                </motion.span>
-              </motion.button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      fileInputRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left"
+                  >
+                    <FilePlus2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <span>Add file</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      mediaInputRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left"
+                  >
+                    <Images className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    <span>Add media</span>
+                  </button>
+
+                  <div className="my-1 border-t border-neutral-100 dark:border-neutral-800" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setCreationMode((prev) => (prev === 'image' ? 'chat' : 'image'));
+                      setWebSearch(false);
+                      setMenuOpen(false);
+                      textareaRef.current?.focus();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Wand2 className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span>Create image</span>
+                    </span>
+                    {creationMode === 'image' && (
+                      <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setCreationMode((prev) => (prev === 'video' ? 'chat' : 'video'));
+                      setWebSearch(false);
+                      setMenuOpen(false);
+                      textareaRef.current?.focus();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Video className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span>Create video</span>
+                    </span>
+                    {creationMode === 'video' && (
+                      <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setWebSearch((prev) => !prev);
+                      setCreationMode('chat');
+                      setMenuOpen(false);
+                      textareaRef.current?.focus();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Globe className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span>Search</span>
+                    </span>
+                    {webSearch && (
+                      <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setCreationMode('chat');
+                      if (isDeepThinking) {
+                        setSelectedReasoningDepth('balanced');
+                      } else {
+                        setSelectedModel('gemini-4-hydrogen');
+                        setSelectedReasoningDepth('deep');
+                      }
+                      setMenuOpen(false);
+                      textareaRef.current?.focus();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm font-medium text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-left"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Sparkles className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span>Deep thinking</span>
+                    </span>
+                    {isDeepThinking && (
+                      <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                    )}
+                  </button>
+                </div>
+              )}
 
               <button
                 type="button"
                 onClick={() => {
-                  setCreationMode('chat');
-                  if (isFastMode) {
-                    setSelectedModel('gemini-4-hydrogen');
-                  } else {
-                    setSelectedModel('gemini-3.5-flash-lite');
-                  }
-                  textareaRef.current?.focus();
+                  setModeMenuOpen(false);
+                  setMenuOpen((prev) => !prev);
                 }}
-                aria-pressed={isFastMode}
-                title={isFastMode ? 'Instant Fast mode active — click for Standard' : 'Switch to instant Fast responses'}
-                className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-95 ${
-                  isFastMode
-                    ? 'bg-sky-500 text-white shadow-sm'
-                    : 'bg-sky-50/90 dark:bg-neutral-800/80 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-neutral-700 hover:bg-sky-100 dark:hover:bg-neutral-700'
+                aria-label="Add attachments or tools"
+                aria-expanded={menuOpen}
+                title="Add attachments"
+                className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${
+                  menuOpen
+                    ? 'bg-sky-500 text-white'
+                    : 'text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800'
                 }`}
               >
-                <Zap className={`w-3.5 h-3.5 shrink-0 ${isFastMode ? 'fill-current' : ''}`} />
-                <span>Fast</span>
+                {menuOpen ? (
+                  <X className="w-[17px] h-[17px]" />
+                ) : (
+                  <Plus className="w-[17px] h-[17px]" />
+                )}
               </button>
+
+              <div ref={modeMenuContainerRef} className="relative">
+                {modeMenuOpen && (
+                  <div
+                    role="listbox"
+                    aria-label="Select response mode"
+                    className="absolute bottom-full left-0 mb-2.5 w-44 p-1.5 rounded-2xl bg-white dark:bg-[#2A2A2A] border border-neutral-200 dark:border-neutral-700 shadow-xl z-40 space-y-0.5"
+                  >
+                    {responseModes.map((option) => {
+                      const isSelected = option.id === activeResponseMode;
+                      const OptionIcon = option.Icon;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => selectResponseMode(option.id)}
+                          className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left ${
+                            isSelected
+                              ? 'bg-sky-500/12 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300'
+                              : 'text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <OptionIcon
+                              className={`w-4 h-4 shrink-0 ${
+                                isSelected
+                                  ? 'text-sky-600 dark:text-sky-400'
+                                  : 'text-neutral-500 dark:text-neutral-400'
+                              }`}
+                            />
+                            <span className="text-sm font-medium leading-tight">
+                              {option.label}
+                            </span>
+                          </span>
+                          {isSelected && (
+                            <Check className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setModeMenuOpen((prev) => !prev);
+                  }}
+                  aria-expanded={modeMenuOpen}
+                  aria-haspopup="listbox"
+                  title={`Mode: ${currentModeOption.label}`}
+                  className={`h-8 inline-flex items-center gap-1.5 px-2.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 ${
+                    modeMenuOpen || activeResponseMode !== 'standard'
+                      ? 'bg-sky-500/12 text-sky-600 dark:bg-sky-400/15 dark:text-sky-300'
+                      : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:text-white dark:hover:bg-neutral-800'
+                  }`}
+                >
+                  <CurrentModeIcon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      activeResponseMode === 'fast' ? 'fill-current' : ''
+                    }`}
+                  />
+                  <span>{currentModeOption.label}</span>
+                  <ChevronUp
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      modeMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+              </div>
             </div>
 
-            {/* Right Toolbar: Keyboard hint + Voice + Send / Stop */}
-            <div className="flex items-center gap-1.5">
-              {text.trim().length > 0 && !isStreaming && (
-                <span className="hidden md:inline text-[11px] text-neutral-400 dark:text-neutral-500 mr-1 whitespace-nowrap">
-                  Enter to send
-                </span>
-              )}
-              <motion.button
+            {/* Right Toolbar: Voice + Send / Stop */}
+            <div className="flex items-center gap-1">
+              <button
                 type="button"
                 onClick={toggleVoice}
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.92 }}
-                transition={{ type: 'spring', stiffness: 450, damping: 26 }}
                 aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
                 aria-pressed={isListening}
                 title={isListening ? 'Stop listening' : 'Voice input'}
-                className={`w-9 h-9 inline-flex items-center justify-center rounded-full transition-colors ${
+                className={`w-8 h-8 inline-flex items-center justify-center rounded-full ${
                   isListening
                     ? 'bg-sky-500 text-white'
-                    : 'text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800'
+                    : 'text-neutral-500 hover:text-neutral-950 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-800'
                 }`}
               >
                 {isListening ? (
-                  <MicOff className="w-[18px] h-[18px]" />
+                  <MicOff className="w-[17px] h-[17px]" />
                 ) : (
-                  <Mic className="w-[18px] h-[18px]" />
+                  <Mic className="w-[17px] h-[17px]" />
                 )}
-              </motion.button>
+              </button>
 
               {isStreaming ? (
-                <motion.button
+                <button
                   type="button"
                   onClick={onStop}
-                  whileHover={{ scale: 1.06 }}
-                  whileTap={{ scale: 0.92 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 26 }}
                   aria-label="Stop generating"
                   title="Stop generating"
-                  className="w-9 h-9 inline-flex items-center justify-center rounded-full bg-neutral-950 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200 transition-colors"
+                  className="w-8 h-8 inline-flex items-center justify-center rounded-full bg-neutral-950 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
                 >
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                </motion.button>
+                  <Square className="w-3 h-3 fill-current" />
+                </button>
               ) : (
-                <motion.button
+                <button
                   type="button"
                   onClick={submit}
                   disabled={!canSend}
-                  whileHover={canSend ? { scale: 1.06 } : undefined}
-                  whileTap={canSend ? { scale: 0.92 } : undefined}
-                  transition={{ type: 'spring', stiffness: 450, damping: 26 }}
                   aria-label="Send message"
                   title="Send message"
-                  className={`w-9 h-9 inline-flex items-center justify-center rounded-full text-white transition-colors ${
+                  className={`w-8 h-8 inline-flex items-center justify-center rounded-full text-white ${
                     canSend
-                      ? 'bg-sky-500 hover:bg-sky-600 shadow-sm'
-                      : 'bg-sky-500/80 cursor-not-allowed'
+                      ? 'bg-sky-500 hover:bg-sky-600'
+                      : 'bg-sky-500/40 cursor-not-allowed'
                   }`}
                 >
-                  <ArrowUp className="w-[18px] h-[18px]" />
-                </motion.button>
+                  <ArrowUp className="w-[17px] h-[17px]" />
+                </button>
               )}
             </div>
           </div>
-          </div>
         </div>
 
-        <p className="mt-2.5 text-center text-xs font-medium text-black dark:text-white">
+        <p className="mt-2 text-center text-[11px] text-neutral-500 dark:text-neutral-400">
           CHAT Developed by{' '}
-          <span className="font-bold text-sky-600 dark:text-sky-400">Muhammad Yaman</span>
+          <span className="font-medium text-sky-600 dark:text-sky-400">Muhammad Yaman</span>
         </p>
+
+        {authReady && !isAuthenticated && (
+          <div className={`mt-2.5 flex justify-center ${sidebarOpen ? 'md:hidden' : ''}`}>
+            <button
+              type="button"
+              disabled={googleBusy || authLoading}
+              onClick={() => {
+                if (googleBusy || authLoading) return;
+                setGoogleBusy(true);
+                void signInWithGoogle()
+                  .catch((err) => {
+                    showToast(err instanceof Error ? err.message : 'Unable to sign in with Google.');
+                  })
+                  .finally(() => setGoogleBusy(false));
+              }}
+              className="min-h-[38px] inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-xl bg-white/95 hover:bg-white dark:bg-[#242424] dark:hover:bg-[#2C2C2C] border border-neutral-200/80 hover:border-sky-300/90 dark:border-neutral-700/80 dark:hover:border-sky-500/40 shadow-[0_1px_4px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_14px_rgba(14,165,233,0.12)] text-xs font-medium text-neutral-900 dark:text-white whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {googleBusy || authLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-500 shrink-0" />
+              ) : (
+                <GoogleGlyph className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{googleBusy || authLoading ? 'Connecting...' : 'Continue with Google'}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
